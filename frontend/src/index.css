@@ -1,0 +1,31 @@
+@import "tailwindcss";
+/* En capas para que las utilidades de Tailwind de la app sigan teniendo prioridad. */
+@import "./styles/tokens.css" layer(base);
+@import "./styles/palettes.css" layer(base);
+@import "./styles/landing.css" layer(components);
+@import "./styles/app.css";
+
+@layer base {
+  :root {
+    --font-sans: var(--font-body);
+  }
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--hairline-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-3);
+}

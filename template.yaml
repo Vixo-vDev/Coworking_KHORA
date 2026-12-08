@@ -1,0 +1,869 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: ReservaHub - hosting del frontend (S3 privado + CloudFront)
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+    Description: Entorno usado para nombrar los recursos
+  BaseActiva:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: true crea RDS, endpoint, secretos y Lambdas. false los elimina y borra sus datos
+  VpcId:
+    Type: String
+    Default: vpc-0a45c36fb664e2afa
+  VpcCidr:
+    Type: String
+    Default: 172.31.0.0/16
+  SubnetA:
+    Type: String
+    Default: subnet-01372e600258d8e34
+  SubnetB:
+    Type: String
+    Default: subnet-09525b8f93c8f8f6d
+  SubnetC:
+    Type: String
+    Default: subnet-0a3c962b759b0aa9a
+  # Como parametro: referenciar HttpApi desde la CSP crearia una dependencia circular.
+  ApiOrigin:
+    Type: String
+    Default: https://2u3hcemkl1.execute-api.us-east-2.amazonaws.com
+
+Conditions:
+  BaseEncendida: !Equals [!Ref BaseActiva, 'true']
+
+Resources:
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub reservahub-frontend-${Stage}-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  FrontendOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub reservahub-frontend-${Stage}-oac
+        Description: Acceso de CloudFront al bucket privado del frontend
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendSecurityHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub reservahub-frontend-${Stage}-seguridad
+        Comment: CSP, HSTS y protecciones del navegador para el frontend
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: !Sub >-
+              default-src 'self';
+              script-src 'self';
+              style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+              font-src https://fonts.gstatic.com;
+              img-src 'self' data: https://images.unsplash.com;
+              connect-src 'self' https://cognito-idp.${AWS::Region}.amazonaws.com ${ApiOrigin};
+              object-src 'none';
+              base-uri 'self';
+              form-action 'self';
+              frame-ancestors 'none'
+          StrictTransportSecurity:
+            Override: true
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Preload: false
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            Override: true
+            FrameOption: DENY
+          ReferrerPolicy:
+            Override: true
+            ReferrerPolicy: strict-origin-when-cross-origin
+
+  FrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: !Sub ReservaHub frontend ${Stage}
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: FrontendS3Origin
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt FrontendOAC.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: FrontendS3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          # Politica administrada CachingOptimized
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !Ref FrontendSecurityHeaders
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub ${FrontendBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt FrontendBucket.Arn
+              - !Sub ${FrontendBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub reservahub-${Stage}
+      UserPoolTier: LITE
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      # Registro publico: fn-registro valida el nombre y asigna el grupo miembro.
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+      UserAttributeUpdateSettings:
+        AttributesRequireVerificationBeforeUpdate: [email]
+      LambdaConfig:
+        PreSignUp: !GetAtt FnRegistro.Arn
+        PostConfirmation: !GetAtt FnRegistro.Arn
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 7
+
+  RegistroLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/reservahub-registro-${Stage}
+      RetentionInDays: 7
+
+  # El ARN usa comodin porque referenciar el pool crearia una dependencia circular.
+  FnRegistro:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub reservahub-registro-${Stage}
+      CodeUri: backend/dist/fn-registro
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 5
+      LoggingConfig:
+        LogGroup: !Ref RegistroLogGroup
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - cognito-idp:AdminUpdateUserAttributes
+                - cognito-idp:AdminAddUserToGroup
+              Resource: !Sub arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*
+
+  PermisoCognitoRegistro:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FnRegistro
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt UserPool.Arn
+
+  GrupoMiembro:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: miembro
+      Description: Miembros del coworking
+      UserPoolId: !Ref UserPool
+
+  GrupoAdmin:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: admin
+      Description: Recepcion
+      UserPoolId: !Ref UserPool
+
+  GrupoFinanzas:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: finanzas
+      Description: Pagos y facturacion
+      UserPoolId: !Ref UserPool
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub reservahub-web-${Stage}
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      # Login propio con SRP: no se usa la pagina alojada de Cognito.
+      AllowedOAuthFlowsUserPoolClient: false
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      # name queda fuera: solo fn-registro o un administrador pueden cambiarlo.
+      WriteAttributes: [email, given_name, family_name]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 1
+      IdTokenValidity: 1
+      RefreshTokenValidity: 1
+      TokenValidityUnits:
+        AccessToken: hours
+        IdToken: hours
+        RefreshToken: days
+
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub reservahub-api-${Stage}
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins:
+          - !Sub https://${FrontendDistribution.DomainName}
+          - http://localhost:3000
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+        MaxAge: 3600
+
+  HttpApiAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref HttpApi
+      Name: cognito-jwt
+      AuthorizerType: JWT
+      IdentitySource: [$request.header.Authorization]
+      JwtConfiguration:
+        Audience: [!Ref UserPoolClient]
+        Issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+
+  # API Gateway no publica rutas sin integracion. Temporal hasta agregar las
+  # Lambdas: apunta a la distribucion propia y responde 501 (sin backend).
+  HttpApiPlaceholderIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: HTTP_PROXY
+      IntegrationMethod: GET
+      IntegrationUri: !Sub https://${FrontendDistribution.DomainName}/
+      PayloadFormatVersion: '1.0'
+      ResponseParameters:
+        '200':
+          ResponseParameters:
+            - Destination: overwrite:statuscode
+              Source: '501'
+        '403':
+          ResponseParameters:
+            - Destination: overwrite:statuscode
+              Source: '501'
+
+  # Protege toda ruta hasta que las Lambdas agreguen las suyas. No se usa ANY
+  # porque capturaria OPTIONS y el preflight de CORS exigiria token.
+  HttpApiRouteGet:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: GET /{proxy+}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref HttpApiAuthorizer
+      Target: !If
+        - BaseEncendida
+        - !Sub integrations/${OperativaIntegration}
+        - !Sub integrations/${HttpApiPlaceholderIntegration}
+
+  HttpApiRoutePost:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /{proxy+}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref HttpApiAuthorizer
+      Target: !If
+        - BaseEncendida
+        - !Sub integrations/${OperativaIntegration}
+        - !Sub integrations/${HttpApiPlaceholderIntegration}
+
+  HttpApiRoutePut:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: PUT /{proxy+}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref HttpApiAuthorizer
+      Target: !If
+        - BaseEncendida
+        - !Sub integrations/${OperativaIntegration}
+        - !Sub integrations/${HttpApiPlaceholderIntegration}
+
+  HttpApiRoutePatch:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: PATCH /{proxy+}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref HttpApiAuthorizer
+      Target: !If
+        - BaseEncendida
+        - !Sub integrations/${OperativaIntegration}
+        - !Sub integrations/${HttpApiPlaceholderIntegration}
+
+  HttpApiRouteDelete:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: DELETE /{proxy+}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref HttpApiAuthorizer
+      Target: !If
+        - BaseEncendida
+        - !Sub integrations/${OperativaIntegration}
+        - !Sub integrations/${HttpApiPlaceholderIntegration}
+
+  HttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    DependsOn:
+      - HttpApiRouteGet
+      - HttpApiRoutePost
+      - HttpApiRoutePut
+      - HttpApiRoutePatch
+      - HttpApiRouteDelete
+      - FinanzasRouteGet
+      - FinanzasRoutePost
+      - FinanzasRoutePut
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+
+  # ---------- Modulo financiero: sigue activo aunque RDS este apagado ----------
+
+  TablaFinanciera:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub reservahub-financiero-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+
+  BusEventos:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub reservahub-${Stage}
+
+  EventosDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub reservahub-eventos-dlq-${Stage}
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  EventosDlqPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref EventosDlq]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt EventosDlq.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt ReglaEventosOperativos.Arn
+
+  FinancieraLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/reservahub-financiera-${Stage}
+      RetentionInDays: 7
+
+  # Sin UpdateItem ni DeleteItem: los movimientos solo se insertan.
+  FnFinanciera:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub reservahub-financiera-${Stage}
+      CodeUri: backend/dist/fn-financiera
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 29
+      LoggingConfig:
+        LogGroup: !Ref FinancieraLogGroup
+      Environment:
+        Variables:
+          TABLA_FINANCIERA: !Ref TablaFinanciera
+      EventInvokeConfig:
+        MaximumRetryAttempts: 2
+        DestinationConfig:
+          OnFailure:
+            Type: SQS
+            Destination: !GetAtt EventosDlq.Arn
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Query
+                - dynamodb:PutItem
+                - dynamodb:ConditionCheckItem
+              Resource: !GetAtt TablaFinanciera.Arn
+
+  ReglaEventosOperativos:
+    Type: AWS::Events::Rule
+    Properties:
+      EventBusName: !Ref BusEventos
+      EventPattern:
+        source: [reservahub.operativa]
+        detail-type: [reserva.confirmada, reserva.cancelada, membresia.asignada]
+      Targets:
+        - Id: fn-financiera
+          Arn: !GetAtt FnFinanciera.Arn
+          RetryPolicy:
+            MaximumRetryAttempts: 20
+            MaximumEventAgeInSeconds: 86400
+          DeadLetterConfig:
+            Arn: !GetAtt EventosDlq.Arn
+
+  PermisoReglaEventos:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FnFinanciera
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ReglaEventosOperativos.Arn
+
+  # 07:00 UTC es la 01:00 en la zona de la sede. Solo factura si finanzas lo activa.
+  ReglaCorteDiario:
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: cron(0 7 * * ? *)
+      Targets:
+        - Id: fn-financiera
+          Arn: !GetAtt FnFinanciera.Arn
+
+  PermisoCorteDiario:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FnFinanciera
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ReglaCorteDiario.Arn
+
+  FinancieraIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt FnFinanciera.Arn
+      PayloadFormatVersion: '2.0'
+
+  FinancieraApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FnFinanciera
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*
+
+  FinanzasRouteGet:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: GET /finanzas/{proxy+}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref HttpApiAuthorizer
+      Target: !Sub integrations/${FinancieraIntegration}
+
+  FinanzasRoutePost:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: POST /finanzas/{proxy+}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref HttpApiAuthorizer
+      Target: !Sub integrations/${FinancieraIntegration}
+
+  FinanzasRoutePut:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: PUT /finanzas/{proxy+}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref HttpApiAuthorizer
+      Target: !Sub integrations/${FinancieraIntegration}
+
+  # ---------- Modulo operativo: solo existe con BaseActiva=true ----------
+
+  SgOperativa:
+    Type: AWS::EC2::SecurityGroup
+    Condition: BaseEncendida
+    Properties:
+      GroupDescription: fn-operativa hacia RDS y Secrets Manager
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, CidrIp: !Ref VpcCidr }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref VpcCidr }
+
+  SgMigracion:
+    Type: AWS::EC2::SecurityGroup
+    Condition: BaseEncendida
+    Properties:
+      GroupDescription: fn-migracion hacia RDS y Secrets Manager
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, CidrIp: !Ref VpcCidr }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref VpcCidr }
+
+  SgDb:
+    Type: AWS::EC2::SecurityGroup
+    Condition: BaseEncendida
+    Properties:
+      GroupDescription: RDS, solo acepta a fn-operativa y fn-migracion
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref SgOperativa }
+        - { IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref SgMigracion }
+      SecurityGroupEgress:
+        - { IpProtocol: '-1', CidrIp: 127.0.0.1/32 }
+
+  SgSecretsEndpoint:
+    Type: AWS::EC2::SecurityGroup
+    Condition: BaseEncendida
+    Properties:
+      GroupDescription: Endpoint privado de Secrets Manager
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, SourceSecurityGroupId: !Ref SgOperativa }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, SourceSecurityGroupId: !Ref SgMigracion }
+      SecurityGroupEgress:
+        - { IpProtocol: '-1', CidrIp: 127.0.0.1/32 }
+
+  SecretsEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: BaseEncendida
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.secretsmanager
+      VpcId: !Ref VpcId
+      SubnetIds: [!Ref SubnetA]
+      SecurityGroupIds: [!Ref SgSecretsEndpoint]
+      PrivateDnsEnabled: true
+
+  SgEventsEndpoint:
+    Type: AWS::EC2::SecurityGroup
+    Condition: BaseEncendida
+    Properties:
+      GroupDescription: Endpoint privado de EventBridge
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, SourceSecurityGroupId: !Ref SgOperativa }
+      SecurityGroupEgress:
+        - { IpProtocol: '-1', CidrIp: 127.0.0.1/32 }
+
+  EventsEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: BaseEncendida
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.events
+      VpcId: !Ref VpcId
+      SubnetIds: [!Ref SubnetA]
+      SecurityGroupIds: [!Ref SgEventsEndpoint]
+      PrivateDnsEnabled: true
+
+  DbMasterSecret:
+    Type: AWS::SecretsManager::Secret
+    Condition: BaseEncendida
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Description: Usuario administrador de RDS, solo para fn-migracion
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"reservahub_admin"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  DbAppSecret:
+    Type: AWS::SecretsManager::Secret
+    Condition: BaseEncendida
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Description: Usuario de aplicacion con permisos limitados
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"reservahub_app"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Condition: BaseEncendida
+    Properties:
+      DBSubnetGroupDescription: Subredes de la base operativa
+      SubnetIds: [!Ref SubnetA, !Ref SubnetB, !Ref SubnetC]
+
+  DbInstance:
+    Type: AWS::RDS::DBInstance
+    Condition: BaseEncendida
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: postgres
+      EngineVersion: '18.3'
+      DBInstanceClass: db.t4g.micro
+      DBName: reservahub
+      AllocatedStorage: '20'
+      StorageType: gp3
+      StorageEncrypted: true
+      MultiAZ: false
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 1
+      DeleteAutomatedBackups: true
+      DeletionProtection: false
+      EnablePerformanceInsights: false
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups: [!Ref SgDb]
+      MasterUsername: !Sub '{{resolve:secretsmanager:${DbMasterSecret}:SecretString:username}}'
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DbMasterSecret}:SecretString:password}}'
+
+  OperativaLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: BaseEncendida
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/reservahub-operativa-${Stage}
+      RetentionInDays: 7
+
+  MigracionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: BaseEncendida
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/reservahub-migracion-${Stage}
+      RetentionInDays: 7
+
+  FnOperativa:
+    Type: AWS::Serverless::Function
+    Condition: BaseEncendida
+    DependsOn: [SecretsEndpoint, EventsEndpoint]
+    Properties:
+      FunctionName: !Sub reservahub-operativa-${Stage}
+      CodeUri: backend/dist/fn-operativa
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 15
+      LoggingConfig:
+        LogGroup: !Ref OperativaLogGroup
+      VpcConfig:
+        SubnetIds: [!Ref SubnetA, !Ref SubnetB]
+        SecurityGroupIds: [!Ref SgOperativa]
+      Environment:
+        Variables:
+          DB_SECRET_ARN: !Ref DbAppSecret
+          DB_HOST: !GetAtt DbInstance.Endpoint.Address
+          DB_NAME: reservahub
+          EVENT_BUS_NAME: !Ref BusEventos
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref DbAppSecret
+            - Effect: Allow
+              Action: events:PutEvents
+              Resource: !GetAtt BusEventos.Arn
+
+  # Sin ruta en la API: solo se ejecuta con `aws lambda invoke`.
+  FnMigracion:
+    Type: AWS::Serverless::Function
+    Condition: BaseEncendida
+    DependsOn: SecretsEndpoint
+    Properties:
+      FunctionName: !Sub reservahub-migracion-${Stage}
+      CodeUri: backend/dist/fn-migracion
+      Handler: index.handler
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 60
+      LoggingConfig:
+        LogGroup: !Ref MigracionLogGroup
+      VpcConfig:
+        SubnetIds: [!Ref SubnetA, !Ref SubnetB]
+        SecurityGroupIds: [!Ref SgMigracion]
+      Environment:
+        Variables:
+          DB_MASTER_SECRET_ARN: !Ref DbMasterSecret
+          DB_APP_SECRET_ARN: !Ref DbAppSecret
+          DB_HOST: !GetAtt DbInstance.Endpoint.Address
+          DB_NAME: reservahub
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource:
+                - !Ref DbMasterSecret
+                - !Ref DbAppSecret
+
+  OperativaIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: BaseEncendida
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt FnOperativa.Arn
+      PayloadFormatVersion: '2.0'
+
+  OperativaApiPermission:
+    Type: AWS::Lambda::Permission
+    Condition: BaseEncendida
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FnOperativa
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*
+
+  # Reintenta cada 5 minutos los eventos que no se pudieron publicar.
+  ReglaPublicarEventos:
+    Type: AWS::Events::Rule
+    Condition: BaseEncendida
+    Properties:
+      ScheduleExpression: rate(5 minutes)
+      Targets:
+        - Id: fn-operativa
+          Arn: !GetAtt FnOperativa.Arn
+
+  PermisoPublicarEventos:
+    Type: AWS::Lambda::Permission
+    Condition: BaseEncendida
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FnOperativa
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ReglaPublicarEventos.Arn
+
+  # 06:00 UTC del dia 1 es el inicio del mes en la zona de la sede.
+  ReglaRenovarCreditos:
+    Type: AWS::Events::Rule
+    Condition: BaseEncendida
+    Properties:
+      ScheduleExpression: cron(0 6 1 * ? *)
+      Targets:
+        - Id: fn-operativa
+          Arn: !GetAtt FnOperativa.Arn
+          Input: '{"accion":"renovar-creditos"}'
+
+  PermisoRenovarCreditos:
+    Type: AWS::Lambda::Permission
+    Condition: BaseEncendida
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FnOperativa
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ReglaRenovarCreditos.Arn
+
+Outputs:
+  TablaFinanciera:
+    Description: Tabla DynamoDB del modulo financiero
+    Value: !Ref TablaFinanciera
+  FnMigracionName:
+    Condition: BaseEncendida
+    Description: Funcion que aplica db/schema.sql y db/seed.sql
+    Value: !Ref FnMigracion
+  UserPoolId:
+    Description: ID del user pool de Cognito
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: ID del cliente web de Cognito
+    Value: !Ref UserPoolClient
+  ApiUrl:
+    Description: URL base de la HTTP API
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  FrontendBucketName:
+    Description: Bucket donde se sube frontend/dist
+    Value: !Ref FrontendBucket
+  DistributionId:
+    Description: ID de la distribucion para invalidar la cache
+    Value: !Ref FrontendDistribution
+  FrontendUrl:
+    Description: URL publica del frontend
+    Value: !Sub https://${FrontendDistribution.DomainName}
