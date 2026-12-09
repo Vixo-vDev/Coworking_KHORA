@@ -9,11 +9,12 @@ const COLUMNAS_USUARIO = `id_usuario, email, nombre, membresia, creditos`;
 
 export const asegurarUsuario = async (client: PoolClient, actor: Actor) => {
   const { rows } = await client.query(
-    `INSERT INTO usuarios (id_usuario, email, nombre)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (id_usuario) DO UPDATE SET email = EXCLUDED.email, nombre = EXCLUDED.nombre
+    `INSERT INTO usuarios (id_usuario, email, nombre, es_miembro)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (id_usuario) DO UPDATE
+       SET email = EXCLUDED.email, nombre = EXCLUDED.nombre, es_miembro = EXCLUDED.es_miembro
      RETURNING ${COLUMNAS_USUARIO}`,
-    [actor.sub, actor.email, actor.nombre],
+    [actor.sub, actor.email, actor.nombre, actor.grupos.includes('miembro')],
   );
   return rows[0] as { id_usuario: string; email: string; nombre: string; membresia: string; creditos: number };
 };
@@ -73,6 +74,7 @@ export const listarUsuarios = async () => {
     `SELECT u.id_usuario, u.email, u.nombre, u.membresia, u.creditos, u.creado_en,
             m.etiqueta AS plan_etiqueta, m.creditos_mensuales
      FROM usuarios u JOIN membresias m ON m.plan = u.membresia
+     WHERE u.es_miembro
      ORDER BY lower(u.nombre), u.email`,
   );
   return rows;
@@ -157,12 +159,12 @@ export const asignarMembresia = (idUsuario: string, plan: string) =>
       `UPDATE usuarios u
        SET membresia = m.plan, creditos = m.creditos_mensuales
        FROM membresias m
-       WHERE u.id_usuario = $1 AND m.plan = $2
+       WHERE u.id_usuario = $1 AND m.plan = $2 AND u.es_miembro
        RETURNING u.id_usuario, u.email, u.nombre, u.membresia, u.creditos`,
       [idUsuario, plan],
     );
     const usuario = rows[0];
-    if (!usuario) throw new HttpError(404, 'NO_ENCONTRADO', 'El usuario no existe.');
+    if (!usuario) throw new HttpError(404, 'NO_ENCONTRADO', 'No existe un miembro con ese identificador.');
     await registrarEvento(client, 'membresia.asignada', {
       id_usuario: usuario.id_usuario,
       email: usuario.email,

@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, LockKeyhole } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { PasoAcceso, isAuthConfigured } from '../auth/cognito';
-import { Enlace } from '../lib/ruta';
+import { Enlace, subirAlInicio } from '../lib/ruta';
 import { Aviso } from './access/Campos';
 import { LoginForm } from './access/LoginForm';
 import { NewPasswordForm } from './access/NewPasswordForm';
@@ -54,6 +54,8 @@ export const AccessScreen: React.FC<{ modoInicial?: Modo }> = ({ modoInicial = '
     setAviso(null);
     setModo('entrar');
   };
+
+  useEffect(subirAlInicio, [modo]);
 
   const textos = TEXTOS[modo];
 

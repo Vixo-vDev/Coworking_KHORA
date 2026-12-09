@@ -20,6 +20,11 @@ export const navegar = (destino: string, reemplazar = false) => {
   window.dispatchEvent(new Event(EVENTO));
 };
 
+/** Brings the page back to the top after a form changes the screen or shows its result. */
+export const subirAlInicio = (): void => {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
 export const Redirigir: React.FC<{ a: string }> = ({ a }) => {
   useEffect(() => navegar(a, true), [a]);
   return null;

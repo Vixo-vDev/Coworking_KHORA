@@ -17,6 +17,8 @@ import {
   Eye,
   Building,
 } from 'lucide-react';
+import { Resultado, useConfirmar } from '../ui/Dialogo';
+import { subirAlInicio } from '../../lib/ruta';
 
 export const BillingModule: React.FC = () => {
   const { billingConfig, saveBillingConfig, invoices, previewInvoices, generatePeriodInvoices } = useApp();
@@ -71,26 +73,33 @@ export const BillingModule: React.FC = () => {
       return;
     }
     setConfigGuardada(true);
-    setTimeout(() => setConfigGuardada(false), 3000);
   };
 
+  const { confirmar, dialogo } = useConfirmar();
+
   const handleRunBatch = async () => {
-    if (!confirm(`¿Generar las facturas internas del periodo "${periodName}"?`)) return;
+    const acepto = await confirmar({
+      titulo: '¿Generar las facturas?',
+      texto: `Se crearán las facturas internas del periodo ${periodName}.`,
+      accion: 'Generar facturas',
+    });
+    if (!acepto) return;
     setErrorFacturacion(null);
     setEjecutando(true);
     const result = await generatePeriodInvoices(periodo);
     setEjecutando(false);
+    subirAlInicio();
     if (!result.success) {
       setErrorFacturacion(result.error ?? 'No se pudieron generar las facturas.');
       return;
     }
     setExecutionResult({ count: result.count ?? 0, totalBilled: result.totalBilled ?? 0 });
-    setTimeout(() => setExecutionResult(null), 6000);
     await cargarPrevia();
   };
 
   return (
-    <div className="space-y-6">
+    <div className="jp-sobrio space-y-6">
+      {dialogo}
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-[var(--hairline-strong)]">
         <div>
@@ -111,21 +120,15 @@ export const BillingModule: React.FC = () => {
       </div>
 
       {executionResult && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center justify-between shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <div>
-              <p className="font-bold text-sm">Facturación ejecutada</p>
-              <p className="text-emerald-700">
-                Se generaron {executionResult.count} facturas internas por un total de{' '}
-                <span className="font-mono font-bold">${executionResult.totalBilled.toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>.
-              </p>
-            </div>
-          </div>
-          <span className="font-bold uppercase text-[11px] bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded">
-            Sin CFDI
-          </span>
-        </div>
+        <Resultado
+          tipo="ok"
+          titulo="Facturación ejecutada"
+          texto={`Se generaron ${executionResult.count} facturas internas (sin CFDI) por $${executionResult.totalBilled.toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN.`}
+          onCerrar={() => setExecutionResult(null)}
+        />
+      )}
+      {configGuardada && (
+        <Resultado tipo="ok" titulo="Reglas guardadas" texto="La configuración de facturación se actualizó." onCerrar={() => setConfigGuardada(false)} />
       )}
 
       {errorFacturacion && (
@@ -252,7 +255,7 @@ export const BillingModule: React.FC = () => {
             <div className="flex items-center justify-between border-b border-[var(--paper-deep)] pb-3">
               <div>
                 <h3 className="font-bold text-sm text-[var(--ink)] flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-emerald-600" />
+                  <Receipt className="w-4 h-4 text-[var(--accent-strong)]" />
                   <span>Previsualización del Periodo: {periodName}</span>
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -260,7 +263,7 @@ export const BillingModule: React.FC = () => {
                 </p>
               </div>
 
-              <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--mist)] text-[var(--ink)]">
+              <span className="px-2.5 py-1 rounded-full text-xs font-bold jp-chip-ok">
                 {batchProjection.usersCount} usuarios con actividad
               </span>
             </div>
@@ -278,11 +281,11 @@ export const BillingModule: React.FC = () => {
 
               {billingConfig.applyRetentionMoral && (
                 <>
-                  <div className="flex justify-between text-amber-800">
+                  <div className="flex justify-between jp-warn-text">
                     <span>- Retención de IVA (10.6667%):</span>
                     <span className="font-mono">-${batchProjection.retIva.toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
                   </div>
-                  <div className="flex justify-between text-amber-800">
+                  <div className="flex justify-between jp-warn-text">
                     <span>- Retención de ISR (10.0000%):</span>
                     <span className="font-mono">-${batchProjection.retIsr.toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
                   </div>
@@ -309,7 +312,7 @@ export const BillingModule: React.FC = () => {
               className={`w-full py-3 rounded-lg text-xs font-semibold text-white transition-all flex items-center justify-center gap-2 cursor-pointer ${
                 ejecutando || cargandoPrevia || batchProjection.usersCount === 0
                   ? 'bg-slate-300 cursor-not-allowed'
-                  : 'bg-[var(--accent-strong)] hover:bg-[var(--accent)] shadow-[0_2px_4px_rgba(194,65,12,0.25)]'
+                  : 'jp-btn-run'
               }`}
             >
               <Play className="w-4 h-4 fill-white" />
@@ -337,7 +340,7 @@ export const BillingModule: React.FC = () => {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-[var(--paper)] border-y border-[var(--hairline-strong)] text-slate-500 uppercase tracking-wider font-semibold">
+            <thead className="jp-thead uppercase tracking-wider font-semibold">
               <tr>
                 <th className="py-2.5 px-3">Folio</th>
                 <th className="py-2.5 px-3">Cliente / Receptor</th>
@@ -386,8 +389,8 @@ export const BillingModule: React.FC = () => {
                     <span
                       className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                         inv.status === 'paid'
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          ? 'jp-chip-ok'
+                          : 'jp-chip-warn'
                       }`}
                     >
                       {inv.status === 'paid' ? 'Pagada' : 'Pendiente'}

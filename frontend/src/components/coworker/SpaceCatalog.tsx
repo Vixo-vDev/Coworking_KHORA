@@ -1,15 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Space, SpaceType } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { BookingModal } from './BookingModal';
+import { ReservaExitosa, ResumenReserva } from '../ui/Dialogo';
+import { subirAlInicio } from '../../lib/ruta';
+import { horaSede, hoyEnSede } from '../../lib/fechas';
+import { useRefresco } from '../../lib/refresco';
 import { Users, MapPin, Check, Sparkles, AlertCircle } from 'lucide-react';
 import { MEMBERSHIP_SPECS } from '../../data/membresias';
 
 export const SpaceCatalog: React.FC = () => {
-  const { spaces, currentUser } = useApp();
+  const { spaces, currentUser, consultarOcupados } = useApp();
+  const [fecha, setFecha] = useState(hoyEnSede);
+  // Busy slots per space for the chosen date. null means the request failed.
+  const [ocupacion, setOcupacion] = useState<Record<string, { inicio: string; fin: string }[] | null>>({});
   const [selectedType, setSelectedType] = useState<string>('all');
   const [activeSpaceForBooking, setActiveSpaceForBooking] = useState<Space | null>(null);
-  const [showSuccessToast, setShowSuccessToast] = useState(false);
+  const [reservaCreada, setReservaCreada] = useState<ResumenReserva | null>(null);
 
   const membershipInfo = MEMBERSHIP_SPECS[currentUser.membership];
 
@@ -18,12 +25,38 @@ export const SpaceCatalog: React.FC = () => {
     return space.type === selectedType;
   });
 
-  const handleBookingSuccess = () => {
+  const idsEspacios = spaces.map((space) => space.id).join(',');
+  const [version, setVersion] = useState(0);
+
+  useRefresco(() => setVersion((previa) => previa + 1));
+
+  // Clear only when the date changes, so periodic refreshes do not flicker.
+  useEffect(() => {
+    setOcupacion({});
+  }, [fecha]);
+
+  useEffect(() => {
+    let activo = true;
+    if (!fecha) return;
+    idsEspacios.split(',').filter(Boolean).forEach((id) => {
+      consultarOcupados(id, fecha)
+        .catch(() => null)
+        .then((horarios) => {
+          if (activo) setOcupacion((previa) => ({ ...previa, [id]: horarios }));
+        });
+    });
+    return () => {
+      activo = false;
+    };
+    // consultarOcupados changes identity on every render; reservaCreada forces a refresh after booking.
+  }, [fecha, idsEspacios, reservaCreada, version]);
+
+  const handleBookingSuccess = (reserva: ResumenReserva) => {
     setActiveSpaceForBooking(null);
-    setShowSuccessToast(true);
-    setTimeout(() => {
-      setShowSuccessToast(false);
-    }, 4500);
+    setReservaCreada(reserva);
+    // Show the booked day so the card reflects the new reservation.
+    setFecha(reserva.fechaIso);
+    subirAlInicio();
   };
 
   const filterButtons: { id: string; label: string }[] = [
@@ -37,19 +70,8 @@ export const SpaceCatalog: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Toast Notification */}
-      {showSuccessToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[var(--ink)] text-white px-5 py-3.5 rounded-xl shadow-xl border border-slate-700 flex items-center gap-3 animate-slide-up">
-          <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-            <Check className="w-4 h-4" />
-          </div>
-          <div>
-            <p className="text-xs font-bold">¡Reservación Confirmada Exitosamente!</p>
-            <p className="text-[11px] text-slate-300">
-              Registrada en tu estado de cuenta. Puedes ver los detalles en tu Dashboard.
-            </p>
-          </div>
-        </div>
+      {reservaCreada && (
+        <ReservaExitosa reserva={reservaCreada} onCerrar={() => setReservaCreada(null)} />
       )}
 
       {/* Catalog Header & Membership Discount Banner */}
@@ -76,6 +98,21 @@ export const SpaceCatalog: React.FC = () => {
         </div>
       </div>
 
+      {membershipInfo.roomDiscount > 0 && (
+        <div className="jp-offer">
+          <strong>-{membershipInfo.roomDiscount}%</strong>
+          <p>
+            <b>Tu {membershipInfo.label} está activo.</b>
+            Todas las salas y cabinas ya muestran tu precio con descuento.
+          </p>
+        </div>
+      )}
+
+      <label className="jp-date-filter">
+        Ver disponibilidad del
+        <input type="date" min={hoyEnSede()} value={fecha} onChange={(e) => setFecha(e.target.value)} />
+      </label>
+
       {/* Filter Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
         {filterButtons.map((btn) => (
@@ -98,7 +135,22 @@ export const SpaceCatalog: React.FC = () => {
         {filteredSpaces.map((space) => {
           const isMaintenance = space.status === 'maintenance';
           const isDesk = space.type === 'desk';
-
+          const ocupados = ocupacion[space.id];
+          const ocupadaAhora = ocupados?.some(
+            (h) => new Date(h.inicio).getTime() <= Date.now() && Date.now() < new Date(h.fin).getTime(),
+          );
+          const [estado, color] =
+            ocupados === undefined
+              ? ['Consultando…', 'bg-slate-500']
+              : ocupados === null
+                ? ['Sin información', 'bg-slate-500']
+                : ocupadaAhora
+                  ? ['Ocupada ahora', 'bg-red-600']
+                  : ocupados.length > 0
+                    ? ['Con reservas', 'bg-amber-600']
+                    : ['Libre todo el día', 'bg-emerald-600'];
+          const descuento = isDesk ? 0 : membershipInfo.roomDiscount;
+          const precio = Math.round(space.hourlyRate * (100 - descuento)) / 100;
           return (
             <div
               key={space.id}
@@ -126,15 +178,15 @@ export const SpaceCatalog: React.FC = () => {
                     </span>
                   </div>
 
+                  {descuento > 0 && !isMaintenance && <span className="jp-ribbon">-{descuento}% para ti</span>}
+
                   <div className="absolute top-3 right-3">
                     {isMaintenance ? (
                       <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500 text-white flex items-center gap-1 shadow-xs">
                         <AlertCircle className="w-3 h-3" /> Mantenimiento
                       </span>
                     ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500 text-white flex items-center gap-1 shadow-xs">
-                        <Check className="w-3 h-3" /> Disponible 24/7
-                      </span>
+                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold text-white shadow-xs ${color}`}>{estado}</span>
                     )}
                   </div>
                 </div>
@@ -152,8 +204,9 @@ export const SpaceCatalog: React.FC = () => {
                     </div>
 
                     <div className="text-right shrink-0">
-                      <p className="text-lg font-bold font-mono text-[var(--ink)] leading-none">
-                        ${space.hourlyRate}
+                      {descuento > 0 && <p className="jp-was">${space.hourlyRate}</p>}
+                      <p className={`text-lg font-bold font-mono leading-none ${descuento > 0 ? 'jp-now' : 'text-[var(--ink)]'}`}>
+                        ${precio}
                       </p>
                       <p className="text-[11px] text-[var(--ink-3)] font-medium mt-0.5">MXN / hora</p>
                     </div>
@@ -179,6 +232,17 @@ export const SpaceCatalog: React.FC = () => {
                       ))}
                     </div>
                   </div>
+
+                  {!isMaintenance && ocupados && ocupados.length > 0 && (
+                    <div className="jp-slots">
+                      <p>Horarios ya reservados</p>
+                      <ul>
+                        {ocupados.map((h) => (
+                          <li key={h.inicio}>{horaSede(h.inicio)} - {horaSede(h.fin)}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
                   {/* Desk Credit Note */}
                   {isDesk && (
@@ -214,6 +278,7 @@ export const SpaceCatalog: React.FC = () => {
       {activeSpaceForBooking && (
         <BookingModal
           space={activeSpaceForBooking}
+          fechaInicial={fecha}
           onClose={() => setActiveSpaceForBooking(null)}
           onSuccess={handleBookingSuccess}
         />

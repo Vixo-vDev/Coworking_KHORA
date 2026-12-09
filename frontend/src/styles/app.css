@@ -184,7 +184,45 @@
 .jp-state p { max-width: 34em; color: var(--ink-2); }
 .jp-state .jp-btn svg { width: 16px; height: 16px; }
 
+/* ---------- Panel motion ---------- */
+/* Fill mode "backwards" leaves no transform behind, so fixed modals keep the viewport as reference. */
+.jp-view > * > :not(.fixed) { animation: jp-rise 0.7s var(--ease-out) backwards; }
+.jp-view > * > :nth-child(2) { animation-delay: 0.08s; }
+.jp-view > * > :nth-child(3) { animation-delay: 0.16s; }
+.jp-view > * > :nth-child(4) { animation-delay: 0.24s; }
+.jp-view > * > :nth-child(n + 5) { animation-delay: 0.32s; }
+.jp-view .grid > .rounded-xl { animation: jp-rise 0.7s var(--ease-out) backwards; transition: translate 0.4s var(--ease-out), box-shadow 0.4s var(--ease-out); }
+.jp-view .grid > .rounded-xl:nth-child(2) { animation-delay: 0.09s; }
+.jp-view .grid > .rounded-xl:nth-child(3) { animation-delay: 0.18s; }
+.jp-view .grid > .rounded-xl:nth-child(n + 4) { animation-delay: 0.27s; }
+.jp-view .grid > .rounded-xl:hover { translate: 0 -4px; box-shadow: var(--shadow-lift); }
+.jp-view tbody tr { animation: jp-fade 0.6s var(--ease-out) 0.2s backwards; }
+
+.jp-app button { transition-property: color, background-color, border-color, box-shadow, translate, scale; transition-duration: 0.3s; transition-timing-function: var(--ease-out); }
+.jp-app button:not(:disabled):active { scale: 0.96; }
+.jp-side-nav button:hover { translate: 3px 0; }
+
+.jp-app .fixed.inset-0 { animation: jp-fade 0.35s var(--ease-out) backwards; }
+.jp-app .fixed.inset-0 > * { animation: jp-float-in 0.55s var(--ease-out) backwards; }
+
+.jp-state { animation: jp-rise 0.6s var(--ease-out) backwards; }
+.jp-state[role="status"] > :first-child { animation: jp-pulse 1.4s var(--ease-in-out) infinite alternate; }
+
+@keyframes jp-fade { from { opacity: 0; } }
+@keyframes jp-pulse { from { scale: 0.92; opacity: 0.55; } to { scale: 1.06; opacity: 1; } }
+
+@media (max-width: 900px) {
+  .jp-side-nav button:hover { translate: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jp-view *, .jp-app .fixed.inset-0, .jp-app .fixed.inset-0 > *, .jp-state, .jp-state * { animation: none !important; }
+  .jp-app button, .jp-view .grid > .rounded-xl { transition: none; }
+  .jp-app button:active, .jp-side-nav button:hover, .jp-view .grid > .rounded-xl:hover { translate: none; scale: none; }
+}
+
 @media print {
+  .jp-app * { animation: none !important; }
   body * { visibility: hidden; }
   body::before { display: none; }
   .jp-factura, .jp-factura * { visibility: visible; }
@@ -216,4 +254,202 @@
 
 @media (max-width: 480px) {
   .jp-field-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Dialogs ---------- */
+.jp-app dialog.jp-dialog { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--hairline-strong); border-radius: var(--radius); background: var(--card); color: var(--ink); box-shadow: var(--shadow-lift); animation: jp-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+.jp-dialog::backdrop { background: rgb(42 34 29 / 0.55); backdrop-filter: blur(6px); animation: jp-fade 0.3s var(--ease-out); }
+.jp-dialog-body { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 34px 28px 26px; text-align: center; }
+.jp-dialog h3 { font-size: 1.45rem; }
+.jp-dialog .jp-dialog-title-lg { color: var(--accent-strong); font-size: 1.75rem; }
+.jp-dialog p { color: var(--ink-2); }
+.jp-dialog-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: 100%; margin-top: 8px; }
+.jp-dialog-actions .jp-btn { flex: 1; min-width: 140px; }
+.jp-dialog-data { width: 100%; margin: 0; border-top: 1px solid var(--hairline-strong); text-align: left; }
+.jp-dialog-data div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+.jp-dialog-data dt { color: var(--ink-3); }
+.jp-dialog-data dd { margin: 0; font-weight: 600; text-align: right; }
+.jp-confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.jp-confetti i { position: absolute; top: -14px; left: calc(var(--i) * 5.6%); width: 9px; height: 7px; border-radius: 0 100% 0 100%; background: var(--accent); opacity: 0; animation: jp-confetti 2.4s var(--ease-out) calc(var(--i) % 6 * 0.12s) forwards; }
+.jp-confetti i:nth-child(3n) { background: var(--gold); }
+.jp-confetti i:nth-child(3n + 1) { background: var(--leaf); }
+@keyframes jp-confetti { 0% { opacity: 1; translate: 0 0; rotate: 0deg; } 100% { opacity: 0; translate: 12px 420px; rotate: 420deg; } }
+
+/* ---------- Booking modal ---------- */
+.jp-book { display: flex; flex-direction: column; width: 100%; max-width: 580px; max-height: calc(100svh - 32px); overflow: hidden; border-radius: 28px; background: var(--card); box-shadow: var(--shadow-lift); }
+.jp-book svg { flex: none; width: 16px; height: 16px; }
+.jp-book-hero { position: relative; flex: none; height: clamp(140px, 24svh, 200px); }
+.jp-book-hero img { width: 100%; height: 100%; object-fit: cover; }
+.jp-book-hero > div { position: absolute; inset: auto 0 0; padding: 36px 26px 16px; background: linear-gradient(transparent, rgb(30 22 16 / 0.88)); color: #fff6ee; }
+.jp-book-hero h3 { font-size: 1.7rem; }
+.jp-book-hero p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 0.85rem; }
+.jp-book-hero p span { display: inline-flex; align-items: center; gap: 6px; }
+.jp-book-rate { padding: 2px 12px; border-radius: 999px; background: var(--accent-strong); font-weight: 700; }
+.jp-book-close { position: absolute; top: 12px; right: 12px; z-index: 1; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--card); color: var(--ink); cursor: pointer; }
+.jp-book-body { flex: 1; display: grid; gap: 22px; min-height: 0; overflow-y: auto; padding: 22px 26px; }
+.jp-book h4 { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 1.08rem; }
+.jp-book h4 svg { color: var(--accent-strong); }
+.jp-book h4 small { color: var(--ink-3); font-family: var(--font-body); font-size: 0.75rem; font-weight: 400; }
+.jp-book-when { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; }
+.jp-book-when label, .jp-book-field { display: grid; gap: 5px; color: var(--ink-3); font-size: 0.8rem; }
+.jp-book :is(input[type="date"], input[type="text"], select) { width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid var(--hairline-strong); border-radius: 14px; color: var(--ink); font-size: 0.95rem; }
+.jp-book-status { display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 10px 14px; border-radius: 14px; background: var(--leaf-glow); color: #414320; font-size: 0.86rem; font-weight: 500; }
+.jp-book-status b { margin-left: auto; white-space: nowrap; }
+.jp-book-status.is-busy { background: var(--accent-glow); color: var(--accent-strong); }
+.jp-book-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.jp-book-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px; border: 1px solid var(--hairline-strong); border-radius: 999px; font-size: 0.85rem; cursor: pointer; transition: background 0.3s, border-color 0.3s, scale 0.3s var(--ease-out); }
+.jp-book-chip:hover { border-color: var(--accent); }
+.jp-book-chip:active { scale: 0.96; }
+.jp-book-chip b { color: var(--accent-strong); font-size: 0.8rem; }
+.jp-book-chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.jp-book-note { color: var(--ink-3); font-size: 0.85rem; }
+.jp-book-detail summary { color: var(--accent-strong); font-size: 0.88rem; font-weight: 500; cursor: pointer; }
+.jp-book-detail dl { margin: 10px 0 0; font-size: 0.86rem; }
+.jp-book-detail dl div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--hairline); }
+.jp-book-detail dd { margin: 0; font-weight: 600; }
+.jp-book-footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 26px; border-top: 1px solid var(--hairline-strong); background: var(--paper); }
+.jp-book-footer strong { display: block; color: var(--ink); font-family: var(--font-display); font-size: 1.8rem; line-height: 1.1; animation: jp-fade 0.4s var(--ease-out); }
+.jp-book-footer span { color: var(--ink-3); font-size: 0.76rem; }
+.jp-book-footer .jp-btn { min-height: 52px; padding-inline: 32px; font-size: 1.05rem; }
+.jp-book-footer .jp-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+@media (max-width: 480px) {
+  .jp-book-when { grid-template-columns: 1fr 1fr; }
+  .jp-book-when label:first-child { grid-column: 1 / -1; }
+}
+
+/* ---------- Freeze the page behind any open modal ---------- */
+html:has(.jp-app .fixed.inset-0), html:has(dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
+.jp-app .fixed.inset-0, .jp-book-body, .jp-app .fixed.inset-0 .overflow-y-auto, .jp-dialog { overscroll-behavior: contain; }
+
+/* ---------- Catalog availability ---------- */
+.jp-date-filter { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--ink-2); font-weight: 500; }
+.jp-date-filter input { min-height: 42px; padding: 6px 14px; border: 1px solid var(--hairline-strong); border-radius: 999px; }
+.jp-slots p { margin-bottom: 6px; color: var(--accent-strong); font-size: 0.75rem; font-weight: 700; }
+.jp-slots ul { display: flex; flex-wrap: wrap; gap: 6px; }
+.jp-slots li { padding: 3px 10px; border: 1px solid var(--accent-line); border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: 0.78rem; font-weight: 600; }
+
+/* ---------- Result dialog, plan picker and space form ---------- */
+.jp-result-icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--leaf-glow); color: #4f5126; font-size: 2.2rem; font-weight: 700; animation: jp-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s backwards; }
+.jp-result-icon.is-error { background: var(--accent-glow); color: var(--accent-strong); }
+.jp-app dialog.jp-dialog:has(.jp-plan-picker) { width: min(600px, calc(100vw - 32px)); overflow-y: auto; }
+.jp-plan-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; text-align: left; }
+.jp-plan-option { position: relative; display: grid; gap: 4px; align-content: start; padding: 16px; border: 2px solid var(--hairline-strong); border-radius: 18px; cursor: pointer; transition: translate 0.3s var(--ease-out), border-color 0.3s, background 0.3s; }
+.jp-plan-option:hover { translate: 0 -3px; border-color: var(--accent-line); }
+.jp-plan-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.jp-plan-option input { position: absolute; top: 14px; right: 14px; }
+.jp-plan-option strong { padding-right: 26px; font-family: var(--font-display); }
+.jp-plan-option b { color: var(--accent-strong); font-size: 1.15rem; }
+.jp-plan-option span { color: var(--ink-2); font-size: 0.8rem; }
+.jp-plan-option em { color: var(--ink-3); font-size: 0.72rem; }
+.jp-app dialog.jp-dialog .jp-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.jp-book-form { align-content: start; font-size: 0.86rem; }
+.jp-book-form :is(input, select, textarea) { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--hairline-strong); border-radius: 14px; }
+.jp-book-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+@media (max-width: 520px) { .jp-plan-picker { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Member discounts ---------- */
+.jp-offer { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-radius: 20px; background: linear-gradient(110deg, var(--accent-strong), var(--accent) 45%, #d9822b, var(--accent-strong)); background-size: 250% 100%; color: #fff6ee; box-shadow: var(--shadow-lift); animation: jp-shine 5s linear infinite; }
+.jp-offer strong { font-family: var(--font-display); font-size: 2.4rem; line-height: 1; animation: jp-beat 1.4s var(--ease-in-out) infinite alternate; }
+.jp-app .jp-offer p { color: inherit; font-size: 0.9rem; }
+.jp-offer b { display: block; font-size: 1.1rem; }
+.jp-ribbon { position: absolute; bottom: 12px; left: 12px; z-index: 1; padding: 7px 16px; border-radius: 999px; background: var(--accent-strong); color: #fff6ee; font-size: 0.95rem; font-weight: 700; box-shadow: 0 8px 20px -6px rgb(0 0 0 / 0.5); animation: jp-beat 1.4s var(--ease-in-out) infinite alternate; }
+.jp-was { color: var(--ink-3); font-size: 0.85rem; text-decoration: line-through; }
+.jp-now { color: var(--accent-strong); font-size: 1.6rem; }
+@keyframes jp-shine { to { background-position: -250% 0; } }
+@keyframes jp-beat { from { scale: 1; } to { scale: 1.09; } }
+@media (prefers-reduced-motion: reduce) { .jp-offer, .jp-offer strong, .jp-ribbon { animation: none !important; } }
+
+/* ---------- Account statement ---------- */
+.jp-money { position: relative; display: grid; gap: 6px; align-content: start; padding: 20px 22px; overflow: hidden; border-radius: 22px; color: #fff6ee; box-shadow: var(--shadow-lift); transition: translate 0.4s var(--ease-out); }
+.jp-money:hover { translate: 0 -4px; }
+.jp-money > svg { position: absolute; right: -10px; bottom: -14px; width: 108px; height: 108px; opacity: 0.18; }
+.jp-money > span { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.jp-app .jp-money p { color: inherit; font-family: var(--font-display); font-size: 2.2rem; font-weight: 700; line-height: 1.15; }
+.jp-money small { font-size: 0.8rem; font-weight: 400; }
+.jp-money em { font-size: 0.78rem; font-style: normal; opacity: 0.88; }
+.jp-money b { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 4px 14px; border-radius: 999px; background: #fff6ee; color: var(--accent-strong); font-size: 0.8rem; }
+.jp-money b svg { width: 14px; height: 14px; }
+.jp-money.is-charges { background: linear-gradient(135deg, #3b3a7a, #6a4c9c); }
+.jp-money.is-payments { background: linear-gradient(135deg, #1f6b4a, #3f9464); }
+.jp-money.is-due { background: linear-gradient(135deg, var(--accent-strong), #d9822b); }
+.jp-money.is-clear { background: linear-gradient(135deg, #17607a, #2c8f8a); }
+.jp-money.is-clear b { color: #17607a; }
+.jp-app .jp-tab-on { background: var(--accent-strong); color: #fff6ee; box-shadow: var(--shadow-soft); }
+.jp-factura { max-height: calc(100svh - 32px); }
+.jp-factura-head { background: linear-gradient(120deg, var(--accent-strong), #d9822b); color: #fff6ee; }
+.jp-factura-head > div > span:first-child { color: inherit; }
+.jp-factura-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+@media print {
+  .jp-factura { display: block; max-height: none; overflow: visible; }
+  .jp-factura-head { background: none; color: #000; }
+  .jp-factura-body { overflow: visible; }
+}
+
+/* ---------- Staff views: calendar and members ---------- */
+/* Tokens are scoped to .jp-sobrio so the sidebar and other screens are not affected. */
+.jp-sobrio {
+  --k-bg: var(--paper);
+  --k-surface: var(--card);
+  --k-subtle: var(--paper-deep);
+  --k-line: #ddcbb0;
+  --k-ink: var(--ink);
+  --k-muted: var(--ink-3);
+  --k-accent: var(--accent);
+  --k-on-accent: var(--accent-ink);
+  --k-mustard: #a8842c;
+  --k-mustard-soft: #efe0b4;
+  --k-mustard-ink: #5c4510;
+  --k-indigo: #4d5878;
+  --k-matcha: #6f7f4f;
+  --hairline-strong: var(--k-line);
+  --color-white: var(--k-surface);
+  --color-slate-50: var(--k-bg);
+  --color-slate-100: var(--k-subtle);
+  --color-slate-300: var(--k-line);
+  --color-slate-400: var(--k-muted);
+  --color-slate-500: var(--k-muted);
+  --color-slate-600: var(--k-muted);
+  --color-slate-700: var(--k-ink);
+  --color-slate-900: var(--k-ink);
+}
+.jp-sobrio .text-\[var\(--accent-strong\)\] { color: var(--k-accent); }
+.jp-sobrio .jp-money { background: var(--k-surface); color: var(--k-ink); border: 1px solid var(--k-line); border-top: 3px solid var(--tone); box-shadow: var(--shadow-soft); }
+.jp-sobrio .jp-money > svg { color: var(--tone); }
+.jp-sobrio .jp-money > span, .jp-sobrio .jp-money em { color: var(--k-muted); opacity: 1; }
+.jp-sobrio .jp-money.is-charges, .jp-sobrio .jp-money.is-payments { --tone: var(--k-accent); }
+.jp-sobrio .jp-money.is-due { --tone: var(--k-mustard); }
+.jp-sobrio .jp-money.is-clear { --tone: var(--k-ink); }
+.jp-app .jp-sobrio .jp-thead { background: var(--k-ink); color: var(--k-surface); }
+.jp-app .jp-sobrio .jp-thead th { color: inherit; }
+.jp-app .jp-sobrio .jp-btn-accent { background: var(--k-accent); color: var(--k-on-accent); }
+.jp-person { display: inline-flex; align-items: center; gap: 12px; }
+.jp-dot { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border: 1px solid var(--k-line); border-radius: 50%; background: var(--k-subtle); color: var(--k-ink); font-family: var(--font-display); font-size: 1.05rem; }
+.jp-badge { display: inline-block; margin-right: 12px; padding: 5px 14px; border-radius: 999px; background: var(--k-accent); color: var(--k-on-accent); font-weight: 700; }
+.jp-badge.is-none { background: var(--k-subtle); color: var(--k-ink); }
+.jp-space { border-left: 6px solid var(--tone); }
+.jp-space.c0 { --tone: var(--k-accent); }
+.jp-space.c1 { --tone: var(--k-mustard); }
+.jp-space.c2 { --tone: var(--k-indigo); }
+.jp-space.c3 { --tone: var(--k-matcha); }
+.jp-booking { background: var(--k-accent); box-shadow: var(--shadow-soft); transition: scale 0.25s var(--ease-out), box-shadow 0.25s; }
+.jp-booking:hover { scale: 1.04; box-shadow: var(--shadow-lift); }
+.jp-hours-chip { background: color-mix(in srgb, var(--k-ink) 25%, transparent); }
+.jp-blocked { background: var(--k-mustard-soft); color: var(--k-mustard-ink); }
+.jp-chip-ok { background: var(--k-surface); color: var(--k-ink); border: 1px solid var(--k-line); }
+.jp-chip-warn { background: var(--k-mustard-soft); color: var(--k-mustard-ink); border: 1px solid var(--k-mustard); }
+.jp-key-booked { background: var(--k-accent); }
+.jp-key-blocked { background: var(--k-mustard-soft); border: 1px solid var(--k-mustard); }
+.jp-key-free { background: var(--k-bg); border: 1px dashed var(--k-line); }
+
+/* ---------- Same palette: account statement and invoices ---------- */
+.jp-sobrio { --color-slate-200: var(--k-line); --color-slate-800: var(--k-ink); }
+.jp-app .jp-sobrio .jp-tab-on { background: var(--k-accent); color: var(--k-on-accent); }
+.jp-sobrio .jp-money b { background: var(--k-mustard-soft); color: var(--k-mustard-ink); }
+.jp-sobrio .jp-money.is-clear b { background: var(--k-subtle); color: var(--k-ink); }
+.jp-chip-accent { background: var(--k-accent); color: var(--k-on-accent); }
+.jp-warn-text { color: var(--k-mustard-ink); }
+.jp-sobrio .jp-btn-run { background: var(--k-accent); color: var(--k-on-accent); box-shadow: var(--shadow-soft); }
+@media screen {
+  .jp-sobrio .jp-factura-head { background: var(--k-ink); color: var(--k-surface); }
 }

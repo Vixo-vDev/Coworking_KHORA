@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronUp, LogOut } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { useConfirmar } from './ui/Dialogo';
 
 const GROUP_LABELS = { miembro: 'Miembro', admin: 'Recepción', finanzas: 'Finanzas' };
 
@@ -14,6 +15,19 @@ export const PerfilMenu: React.FC = () => {
   const nombre = session?.nombre ?? '';
   const visible = nombre || email;
   const roles = (session?.groups ?? []).map((group) => GROUP_LABELS[group]).join(', ');
+
+  const { confirmar, dialogo } = useConfirmar();
+
+  const salir = async () => {
+    setAbierto(false);
+    const acepto = await confirmar({
+      titulo: '¿Cerrar sesión?',
+      texto: 'Tendrás que volver a entrar con tu correo y contraseña.',
+      accion: 'Cerrar sesión',
+      volver: 'Seguir aquí',
+    });
+    if (acepto) await logout();
+  };
 
   useEffect(() => {
     if (!abierto) return;
@@ -81,12 +95,13 @@ export const PerfilMenu: React.FC = () => {
           <p className="jp-profile-note">Para corregir tu nombre, solicítalo a recepción.</p>
 
           <div className="jp-profile-actions">
-            <button type="button" className="jp-profile-logout" onClick={logout}>
+            <button type="button" className="jp-profile-logout" onClick={salir}>
               <LogOut aria-hidden="true" /> Cerrar sesión
             </button>
           </div>
         </div>
       )}
+      {dialogo}
     </div>
   );
 };

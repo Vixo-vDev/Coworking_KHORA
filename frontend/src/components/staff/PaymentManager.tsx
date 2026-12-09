@@ -14,6 +14,8 @@ import {
   ArrowRight,
   ShieldCheck,
 } from 'lucide-react';
+import { subirAlInicio } from '../../lib/ruta';
+import { Resultado, useConfirmar } from '../ui/Dialogo';
 
 export const PaymentManager: React.FC = () => {
   const { accounts, payments, recordManualPayment, currentUser } = useApp();
@@ -42,6 +44,8 @@ export const PaymentManager: React.FC = () => {
     }
   };
 
+  const { confirmar, dialogo } = useConfirmar();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSuccessMessage(null);
@@ -57,6 +61,13 @@ export const PaymentManager: React.FC = () => {
       return;
     }
 
+    const acepto = await confirmar({
+      titulo: '¿Registrar el pago?',
+      texto: `$${numAmount.toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN a nombre de ${selectedUser?.name}. Los movimientos no se pueden editar ni borrar.`,
+      accion: 'Registrar pago',
+    });
+    if (!acepto) return;
+
     setGuardando(true);
     const result = await recordManualPayment({
       paymentId: idPago.current,
@@ -68,6 +79,7 @@ export const PaymentManager: React.FC = () => {
     });
     setGuardando(false);
 
+    subirAlInicio();
     if (result.success) {
       idPago.current = crypto.randomUUID();
       setSuccessMessage(
@@ -76,7 +88,6 @@ export const PaymentManager: React.FC = () => {
       setAmount('');
       setFolioComprobante('');
       setNotes('');
-      setTimeout(() => setSuccessMessage(null), 5000);
     } else {
       setErrorMessage(result.error ?? 'Error al registrar el pago.');
     }
@@ -117,18 +128,12 @@ export const PaymentManager: React.FC = () => {
             </p>
           </div>
 
+          {dialogo}
           {successMessage && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span>{successMessage}</span>
-            </div>
+            <Resultado tipo="ok" titulo="Pago registrado" texto={successMessage} onCerrar={() => setSuccessMessage(null)} />
           )}
-
           {errorMessage && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-lg text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
+            <Resultado tipo="error" titulo="No se registró el pago" texto={errorMessage} onCerrar={() => setErrorMessage(null)} />
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">

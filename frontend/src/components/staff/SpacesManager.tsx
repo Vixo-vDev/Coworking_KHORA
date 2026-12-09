@@ -15,6 +15,8 @@ import {
   X,
   Save,
 } from 'lucide-react';
+import { subirAlInicio } from '../../lib/ruta';
+import { Resultado, useConfirmar } from '../ui/Dialogo';
 
 export const SpacesManager: React.FC = () => {
   const { spaces, updateSpace, addSpace, extras } = useApp();
@@ -82,8 +84,19 @@ export const SpacesManager: React.FC = () => {
     setFeaturesInput('WiFi 6, Pizarrón de cristal, Smart TV 4K');
   };
 
+  const { confirmar, dialogo } = useConfirmar();
+
   const handleToggleStatus = async (space: Space) => {
     const newStatus = space.status === 'active' ? 'maintenance' : 'active';
+    const acepto = await confirmar({
+      titulo: newStatus === 'maintenance' ? '¿Poner en mantenimiento?' : '¿Reactivar el espacio?',
+      texto: newStatus === 'maintenance'
+        ? `Nadie podrá reservar ${space.name} mientras esté en mantenimiento.`
+        : `${space.name} volverá a estar disponible para reservar.`,
+      accion: newStatus === 'maintenance' ? 'Bloquear espacio' : 'Reactivar',
+      peligro: newStatus === 'maintenance',
+    });
+    if (!acepto) return;
     setErrorEspacio(null);
     const resultado = await updateSpace({ ...space, status: newStatus });
     if (!resultado.success) {
@@ -91,7 +104,6 @@ export const SpacesManager: React.FC = () => {
       return;
     }
     setSuccessToast(`El espacio "${space.name}" ahora está en: ${newStatus === 'maintenance' ? 'Mantenimiento (bloqueado)' : 'Activo (disponible 24/7)'}`);
-    setTimeout(() => setSuccessToast(null), 4000);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -112,20 +124,20 @@ export const SpacesManager: React.FC = () => {
       setErrorEspacio(resultado.error ?? 'No se pudo guardar el espacio.');
       return;
     }
+    subirAlInicio();
     setSuccessToast(`Espacio "${formData.name}" ${isCreatingNew ? 'creado' : 'actualizado'} con éxito.`);
     setEditingSpace(null);
     setIsCreatingNew(false);
-    setTimeout(() => setSuccessToast(null), 4000);
   };
 
   return (
     <div className="space-y-6">
-      {/* Toast */}
+      {dialogo}
       {successToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[var(--ink)] text-white px-5 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-2 text-xs">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{successToast}</span>
-        </div>
+        <Resultado tipo="ok" titulo="Espacio actualizado" texto={successToast} onCerrar={() => setSuccessToast(null)} />
+      )}
+      {errorEspacio && !editingSpace && !isCreatingNew && (
+        <Resultado tipo="error" titulo="No se pudo guardar" texto={errorEspacio} onCerrar={() => setErrorEspacio(null)} />
       )}
 
       {/* Header */}
@@ -147,13 +159,6 @@ export const SpacesManager: React.FC = () => {
           <span>Dar de Alta Nuevo Espacio</span>
         </button>
       </div>
-
-      {errorEspacio && !editingSpace && !isCreatingNew && (
-        <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{errorEspacio}</span>
-        </div>
-      )}
 
       {/* Spaces Table / List */}
       <div className="bg-white rounded-xl border border-[var(--hairline-strong)] overflow-hidden shadow-xs">
@@ -287,24 +292,32 @@ export const SpacesManager: React.FC = () => {
 
       {/* Edit / Create Space Modal */}
       {(editingSpace || isCreatingNew) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-          <div className="relative w-full max-w-xl bg-white rounded-xl shadow-2xl border border-[var(--hairline-strong)] overflow-hidden my-6">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--hairline-strong)] bg-[var(--paper)]">
-              <h3 className="font-bold text-base text-[var(--ink)]">
-                {isCreatingNew ? 'Registrar Nuevo Espacio' : `Editar: ${editingSpace?.name}`}
-              </h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="jp-book" role="dialog" aria-modal="true" aria-label="Datos del espacio">
+            <header className="jp-book-hero">
+              <img src={formData.imageUrl} alt="" />
               <button
+                type="button"
+                className="jp-book-close"
+                aria-label="Cerrar"
                 onClick={() => {
                   setEditingSpace(null);
                   setIsCreatingNew(false);
                 }}
-                className="text-slate-400 hover:text-slate-700"
               >
-                <X className="w-5 h-5" />
+                <X />
               </button>
-            </div>
+              <div>
+                <h3>{formData.name || (isCreatingNew ? 'Nuevo espacio' : editingSpace?.name)}</h3>
+                <p>
+                  <span><Users /> {formData.capacity}</span>
+                  <span><MapPin /> {formData.floor}</span>
+                  <span className="jp-book-rate">${formData.hourlyRate} MXN/hr</span>
+                </p>
+              </div>
+            </header>
 
-            <form onSubmit={handleSave} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleSave} className="jp-book-body jp-book-form">
               {errorEspacio && (
                 <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -442,24 +455,19 @@ export const SpacesManager: React.FC = () => {
                 />
               </div>
 
-              <div className="pt-3 border-t flex justify-end gap-2">
+              <div className="jp-book-actions">
                 <button
                   type="button"
+                  className="jp-btn jp-btn-line"
                   onClick={() => {
                     setEditingSpace(null);
                     setIsCreatingNew(false);
                   }}
-                  className="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100 font-semibold cursor-pointer"
                 >
                   Cancelar
                 </button>
-                <button
-                  type="submit"
-                  disabled={guardando}
-                  className="px-4 py-2 rounded-lg bg-[var(--ink)] text-white font-semibold hover:bg-slate-800 transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>Guardar Cambios</span>
+                <button type="submit" disabled={guardando} className="jp-btn jp-btn-accent">
+                  <Save /> {guardando ? 'Guardando…' : isCreatingNew ? 'Crear espacio' : 'Guardar cambios'}
                 </button>
               </div>
             </form>

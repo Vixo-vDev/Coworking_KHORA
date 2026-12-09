@@ -15,6 +15,8 @@ import {
 import { MEMBERSHIP_SPECS } from '../../data/membresias';
 import { OPC_HORA, ZONA_SEDE } from '../../lib/fechas';
 import { Booking } from '../../types';
+import { Resultado, useConfirmar } from '../ui/Dialogo';
+import { subirAlInicio } from '../../lib/ruta';
 
 interface CoworkerDashboardProps {
   onNavigateTab: (tab: 'catalog' | 'statement') => void;
@@ -39,20 +41,33 @@ export const CoworkerDashboard: React.FC<CoworkerDashboardProps> = ({ onNavigate
   const nextBooking = userBookings[0];
   const [errorCancelar, setErrorCancelar] = useState<string | null>(null);
 
+  const { confirmar, dialogo } = useConfirmar();
+  const [cancelada, setCancelada] = useState<string | null>(null);
+
   const cancelar = async (reserva: Booking) => {
-    if (!confirm(`¿Deseas cancelar la reserva ${reserva.code}?`)) return;
+    const acepto = await confirmar({
+      titulo: '¿Cancelar la reserva?',
+      texto: `La reserva ${reserva.code} de ${reserva.spaceName} dejará de estar apartada.`,
+      accion: 'Cancelar reserva',
+      volver: 'Conservarla',
+      peligro: true,
+    });
+    if (!acepto) return;
     setErrorCancelar(null);
     const resultado = await cancelBooking(reserva.id);
     if (!resultado.success) setErrorCancelar(resultado.error ?? 'No se pudo cancelar la reserva.');
+    else setCancelada(reserva.code);
+    subirAlInicio();
   };
 
   return (
     <div className="space-y-8">
+      {dialogo}
       {errorCancelar && (
-        <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{errorCancelar}</span>
-        </div>
+        <Resultado tipo="error" titulo="No se pudo cancelar" texto={errorCancelar} onCerrar={() => setErrorCancelar(null)} />
+      )}
+      {cancelada && (
+        <Resultado tipo="ok" titulo="Reserva cancelada" texto={`La reserva ${cancelada} se canceló.`} onCerrar={() => setCancelada(null)} />
       )}
       {/* Welcome Banner */}
       <div className="jp-welcome rounded-2xl p-6 md:p-8 relative overflow-hidden">

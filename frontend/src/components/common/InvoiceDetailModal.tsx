@@ -15,21 +15,21 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ invoice,
   if (!invoice) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+    <div className="jp-sobrio fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
       <div
-        className="jp-factura relative w-full max-w-3xl bg-white rounded-xl shadow-2xl border border-[var(--hairline-strong)] overflow-hidden my-8"
+        className="jp-factura relative flex flex-col w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-[var(--hairline-strong)] overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-label={`Factura ${invoice.invoiceNumber}`}
       >
-        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-[var(--hairline-strong)] bg-[var(--paper)]">
+        <div className="jp-factura-head flex items-center justify-between gap-3 px-5 py-3">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-semibold text-[var(--ink)] text-lg">Factura interna</span>
+            <span className="font-semibold text-base">Factura interna</span>
             <span
               className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                 invoice.status === 'paid'
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  ? 'jp-chip-ok'
+                  : 'jp-chip-warn'
               }`}
             >
               {invoice.status === 'paid' ? 'Pagada' : 'Pendiente de pago'}
@@ -39,14 +39,14 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ invoice,
             type="button"
             onClick={onClose}
             aria-label="Cerrar factura"
-            className="jp-no-print p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors"
+            className="jp-no-print p-1.5 rounded-md hover:bg-white/20 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-6 md:p-8 space-y-6 text-sm text-[var(--ink)]">
-          <div className="flex flex-col md:flex-row justify-between items-start gap-4 pb-6 border-b border-[var(--hairline-strong)]">
+        <div className="jp-factura-body p-5 space-y-3 text-sm text-[var(--ink)]">
+          <div className="flex flex-col sm:flex-row justify-between items-start gap-3 pb-3 border-b border-[var(--hairline-strong)]">
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-2xl font-bold tracking-tight text-[var(--ink)]">KHORA</span>
@@ -57,7 +57,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ invoice,
               <p className="text-xs text-slate-500">Documento interno sin validez fiscal.</p>
             </div>
 
-            <div className="md:text-right bg-slate-50 p-3 rounded-lg border border-slate-200 w-full md:w-auto">
+            <div className="sm:text-right bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 w-full sm:w-auto">
               <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Folio</p>
               <p className="text-base font-mono font-bold text-[var(--accent-strong)]">{invoice.invoiceNumber}</p>
               <p className="text-xs text-slate-500 mt-1">
@@ -75,9 +75,9 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ invoice,
             </div>
           </div>
 
-          <div className="bg-white border border-[var(--hairline-strong)] p-4 rounded-lg">
+          <div className="bg-white border border-[var(--hairline-strong)] px-3 py-2 rounded-lg">
             <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Cliente</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
                 <p className="text-slate-500">Nombre o razón social:</p>
                 <p className="font-semibold text-slate-900">{invoice.userRazonSocial || invoice.userName}</p>
@@ -100,8 +100,8 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ invoice,
               <tbody className="divide-y divide-[var(--hairline-strong)]">
                 {invoice.items.map((item) => (
                   <tr key={item.id}>
-                    <td className="py-2.5 px-3 font-medium text-slate-900">{item.description}</td>
-                    <td className="py-2.5 px-3 text-right font-mono font-semibold whitespace-nowrap">
+                    <td className="py-1.5 px-3 font-medium text-slate-900">{item.description}</td>
+                    <td className="py-1.5 px-3 text-right font-mono font-semibold whitespace-nowrap">
                       {item.total < 0 ? '-' : ''}${dinero(Math.abs(item.total))}
                     </td>
                   </tr>
@@ -111,7 +111,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ invoice,
           </div>
 
           <div className="flex justify-end">
-            <div className="w-full md:w-72 space-y-1.5 text-xs bg-slate-50 p-4 rounded-lg border border-slate-200">
+            <div className="w-full sm:w-64 space-y-1 text-xs bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
               <div className="flex justify-between">
                 <span className="text-slate-600">Subtotal:</span>
                 <span className="font-mono font-semibold">${dinero(invoice.subtotal)} MXN</span>
@@ -121,13 +121,13 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ invoice,
                 <span className="font-mono font-semibold">+${dinero(invoice.ivaAmount)} MXN</span>
               </div>
               {invoice.retencionIva > 0 && (
-                <div className="flex justify-between text-amber-700">
+                <div className="flex justify-between jp-warn-text">
                   <span>Retención IVA:</span>
                   <span className="font-mono">-${dinero(invoice.retencionIva)}</span>
                 </div>
               )}
               {invoice.retencionIsr > 0 && (
-                <div className="flex justify-between text-amber-700">
+                <div className="flex justify-between jp-warn-text">
                   <span>Retención ISR:</span>
                   <span className="font-mono">-${dinero(invoice.retencionIsr)}</span>
                 </div>
@@ -140,7 +140,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({ invoice,
           </div>
         </div>
 
-        <div className="jp-no-print px-6 py-4 bg-[var(--paper)] border-t border-[var(--hairline-strong)] flex justify-end">
+        <div className="jp-no-print px-5 py-3 bg-[var(--paper)] border-t border-[var(--hairline-strong)] flex justify-end">
           <button
             type="button"
             onClick={() => window.print()}

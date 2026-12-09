@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { allowedTabs } from './auth/cognito';
@@ -27,6 +27,10 @@ function MainApp({ tabs }: { tabs: string[] }) {
   const visibles = PESTANAS.filter((tab) => tabs.includes(tab.id));
   const pestana = visibles.find((tab) => tab.id === activeTab);
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [activeTab]);
+
   const selectTab = (tab: string) => {
     if (tabs.includes(tab)) setActiveTab(tab);
   };
@@ -54,7 +58,7 @@ function MainApp({ tabs }: { tabs: string[] }) {
         ) : !operativaDisponible && REQUIEREN_OPERATIVA.includes(activeTab) ? (
           <AvisoApagado onReintentar={recargar} />
         ) : (
-          <>
+          <div key={activeTab} className="jp-view">
             {activeTab === 'dashboard' && <CoworkerDashboard onNavigateTab={selectTab} />}
             {activeTab === 'catalog' && <SpaceCatalog />}
             {activeTab === 'statement' && <AccountStatement />}
@@ -63,7 +67,7 @@ function MainApp({ tabs }: { tabs: string[] }) {
             {activeTab === 'staff_payments' && <PaymentManager />}
             {activeTab === 'staff_spaces' && <SpacesManager />}
             {activeTab === 'staff_billing' && <BillingModule />}
-          </>
+          </div>
         )}
       </main>
 

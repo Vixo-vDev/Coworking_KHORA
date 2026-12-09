@@ -152,6 +152,27 @@
 @keyframes jp-rise { from { opacity: 0; translate: 0 18px; } }
 @keyframes jp-float-in { from { opacity: 0; translate: 0 40px; scale: 0.97; } }
 
+/* Drifting background kanji */
+.jp-drift { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.jp-drift span { position: absolute; font-family: var(--font-brush); font-size: clamp(3rem, 8vw, 7rem); line-height: 1; color: color-mix(in srgb, var(--ink) 9%, transparent); animation: jp-wander 9s var(--ease-in-out) infinite alternate; }
+.jp-drift span:nth-child(1) { top: 14%; left: 4%; }
+.jp-drift span:nth-child(2) { top: 62%; left: 10%; animation-duration: 12s; animation-delay: -4s; }
+.jp-drift span:nth-child(3) { top: 8%; left: 46%; animation-duration: 11s; animation-delay: -7s; }
+.jp-drift span:nth-child(4) { top: 76%; left: 52%; animation-duration: 8s; animation-delay: -2s; }
+.jp-drift span:nth-child(5) { top: 20%; right: 5%; animation-duration: 13s; animation-delay: -9s; }
+.jp-drift span:nth-child(6) { top: 68%; right: 9%; animation-duration: 10s; animation-delay: -5s; }
+@keyframes jp-wander { from { translate: -18px 28px; rotate: -8deg; } to { translate: 22px -34px; rotate: 9deg; } }
+
+/* Cards pop in on scroll. Overshooting easing gives the bounce. */
+@media (prefers-reduced-motion: no-preference) {
+  .js :is(.jp-cards, .jp-plans, .jp-ruled) > li[data-reveal] { opacity: 0; transform: translateY(40px) scale(0.78); filter: none; transition: opacity 0.5s var(--ease-out), transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1); transition-delay: calc(var(--stagger, 0) * 140ms); }
+  .js :is(.jp-cards, .jp-plans, .jp-ruled) > li[data-reveal].is-revealed { opacity: 1; transform: none; }
+  .js .jp-flow.is-revealed .jp-node { animation: jp-pop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+  .js .jp-flow.is-revealed .jp-node:nth-child(3) { animation-delay: 0.18s; }
+  .js .jp-flow.is-revealed .jp-node:nth-child(5) { animation-delay: 0.36s; }
+}
+@keyframes jp-pop { from { opacity: 0; translate: 0 40px; scale: 0.78; } }
+
 /* Solo cabe en el margen cuando la pantalla es amplia. */
 @media (max-width: 1480px) {
   .jp-vertical { display: none; }

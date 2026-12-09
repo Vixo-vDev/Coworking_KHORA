@@ -78,6 +78,17 @@ const Particulas: React.FC = () => {
   );
 };
 
+// Every glyph here must be part of the brush font request in index.html.
+const KanjiFlotantes: React.FC<{ glifos: string[] }> = ({ glifos }) => (
+  <div className="jp-drift" aria-hidden="true">
+    {glifos.map((glifo) => (
+      <span key={glifo} lang="ja">
+        {glifo}
+      </span>
+    ))}
+  </div>
+);
+
 const Palabra: React.FC<{ i: number; acento?: boolean; children: string }> = ({
   i,
   acento,
@@ -96,6 +107,7 @@ const Hero: React.FC<{ destino: string; accion: string }> = ({ destino, accion }
       <span className="jp-vertical" lang="ja">
         空間
       </span>
+      <KanjiFlotantes glifos={['空', '間', '予', '約', '働', '机']} />
       <Particulas />
     </div>
     <div className="jp-wrap jp-hero-grid">
@@ -212,6 +224,7 @@ const ComoFunciona: React.FC = () => (
 
 const Interludio: React.FC = () => (
   <section className="jp-interlude" aria-labelledby="palabra-ma">
+    <KanjiFlotantes glifos={['安', '心', '会', '議', '室', '選']} />
     <div className="jp-wrap jp-interlude-inner">
       <div className="jp-interlude-title" data-reveal>
         <Enso />

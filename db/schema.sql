@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS usuarios (
   creado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Staff accounts also get a row (bookings reference it); only members can hold a membership.
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS es_miembro BOOLEAN NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS espacios (
   id_espacio      TEXT PRIMARY KEY,
   id_sede         TEXT NOT NULL REFERENCES sedes (id_sede),

@@ -22,6 +22,7 @@ import {
   CheckCircle2,
   XCircle,
 } from 'lucide-react';
+import { Dialogo, Resultado, useConfirmar } from '../ui/Dialogo';
 
 export const StaffDashboard: React.FC = () => {
   const { spaces, bookings, allUsers, cancelBooking } = useApp();
@@ -29,6 +30,7 @@ export const StaffDashboard: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState(hoyEnSede);
   const [errorCancelar, setErrorCancelar] = useState<string | null>(null);
   const [cancelando, setCancelando] = useState(false);
+  const [cancelada, setCancelada] = useState<string | null>(null);
   const [selectedBookingDetails, setSelectedBookingDetails] = useState<Booking | null>(null);
 
   // Operational metrics
@@ -50,19 +52,31 @@ export const StaffDashboard: React.FC = () => {
   const handlePrevDay = () => setSelectedDate((fecha) => sumarDias(fecha, -1));
   const handleNextDay = () => setSelectedDate((fecha) => sumarDias(fecha, 1));
 
+  const { confirmar, dialogo } = useConfirmar();
+
   const cancelarSeleccionada = async () => {
     if (!selectedBookingDetails) return;
-    if (!confirm(`¿Seguro que deseas cancelar la reserva ${selectedBookingDetails.code}?`)) return;
+    const acepto = await confirmar({
+      titulo: '¿Cancelar la reserva?',
+      texto: `La reserva ${selectedBookingDetails.code} de ${selectedBookingDetails.userName} dejará de estar apartada.`,
+      accion: 'Cancelar reserva',
+      volver: 'Conservarla',
+      peligro: true,
+    });
+    if (!acepto) return;
     setErrorCancelar(null);
     setCancelando(true);
     const resultado = await cancelBooking(selectedBookingDetails.id);
     setCancelando(false);
-    if (resultado.success) setSelectedBookingDetails(null);
-    else setErrorCancelar(resultado.error ?? 'No se pudo cancelar la reserva.');
+    if (resultado.success) {
+      setCancelada(selectedBookingDetails.code);
+      setSelectedBookingDetails(null);
+    } else setErrorCancelar(resultado.error ?? 'No se pudo cancelar la reserva.');
   };
 
   return (
-    <div className="space-y-6">
+    <div className="jp-sobrio space-y-6">
+      {dialogo}
       {/* Staff Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-[var(--hairline-strong)]">
         <div>
@@ -79,11 +93,11 @@ export const StaffDashboard: React.FC = () => {
 
         <div className="flex items-center gap-2">
           <span className="text-xs text-slate-500">Espacios en servicio:</span>
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span className="px-2.5 py-1 rounded-full text-xs font-bold jp-chip-ok">
             {activeSpacesCount} Activos
           </span>
           {maintenanceCount > 0 && (
-            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+            <span className="px-2.5 py-1 rounded-full text-xs font-bold jp-chip-warn">
               {maintenanceCount} Mantenimiento
             </span>
           )}
@@ -92,44 +106,29 @@ export const StaffDashboard: React.FC = () => {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-[var(--hairline-strong)] shadow-xs space-y-1">
-          <span className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
-            Reservas del Día
-          </span>
-          <p className="text-2xl font-bold font-mono text-[var(--ink)] tnum">
-            {dateBookings.length}
-          </p>
-          <p className="text-[11px] text-slate-400">Sesiones programadas en el motor</p>
+        <div className="jp-money is-charges">
+          <CalendarIcon aria-hidden="true" />
+          <span>Reservas del día</span>
+          <p>{dateBookings.length}</p>
+          <em>Sesiones programadas.</em>
         </div>
-
-        <div className="bg-white p-4 rounded-xl border border-[var(--hairline-strong)] shadow-xs space-y-1">
-          <span className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
-            Horas Reservadas
-          </span>
-          <p className="text-2xl font-bold font-mono text-emerald-600 tnum">
-            {horasReservadas.toLocaleString('es-MX', { maximumFractionDigits: 2 })}
-          </p>
-          <p className="text-[11px] text-slate-400">En la fecha seleccionada</p>
+        <div className="jp-money is-payments">
+          <Clock aria-hidden="true" />
+          <span>Horas reservadas</span>
+          <p>{horasReservadas.toLocaleString('es-MX', { maximumFractionDigits: 2 })}</p>
+          <em>En la fecha seleccionada.</em>
         </div>
-
-        <div className="bg-white p-4 rounded-xl border border-[var(--hairline-strong)] shadow-xs space-y-1">
-          <span className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
-            En Mantenimiento
-          </span>
-          <p className="text-2xl font-bold font-mono text-[var(--accent-strong)] tnum">
-            {maintenanceCount}
-          </p>
-          <p className="text-[11px] text-slate-400">Espacios bloqueados para reservar</p>
+        <div className="jp-money is-due">
+          <AlertTriangle aria-hidden="true" />
+          <span>En mantenimiento</span>
+          <p>{maintenanceCount}</p>
+          <em>Espacios bloqueados para reservar.</em>
         </div>
-
-        <div className="bg-white p-4 rounded-xl border border-[var(--hairline-strong)] shadow-xs space-y-1">
-          <span className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
-            Miembros Registrados
-          </span>
-          <p className="text-2xl font-bold font-mono text-[var(--ink)] tnum">
-            {allUsers.length}
-          </p>
-          <p className="text-[11px] text-slate-400">Personas que ya ingresaron</p>
+        <div className="jp-money is-clear">
+          <Users aria-hidden="true" />
+          <span>Miembros registrados</span>
+          <p>{allUsers.length}</p>
+          <em>Personas que ya ingresaron.</em>
         </div>
       </div>
 
@@ -170,15 +169,15 @@ export const StaffDashboard: React.FC = () => {
 
         <div className="flex items-center gap-4 text-xs">
           <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-emerald-500/20 border border-emerald-500" />
+            <span className="w-3 h-3 rounded jp-key-booked" />
             <span className="text-slate-600 font-medium">Reserva Confirmada</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-amber-500/20 border border-amber-500" />
+            <span className="w-3 h-3 rounded jp-key-blocked" />
             <span className="text-slate-600 font-medium">Mantenimiento</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-slate-50 border border-dashed border-slate-300" />
+            <span className="w-3 h-3 rounded jp-key-free" />
             <span className="text-slate-600 font-medium">Libre / Disponible</span>
           </div>
         </div>
@@ -198,10 +197,10 @@ export const StaffDashboard: React.FC = () => {
         <div className="overflow-x-auto">
           <div className="min-w-[1360px]">
             {/* Hours Header */}
-            <div className="grid grid-cols-[220px_repeat(24,minmax(46px,1fr))] bg-[var(--paper)] border-b border-[var(--hairline-strong)] text-[11px] font-mono text-slate-500">
-              <div className="py-2.5 px-4 font-sans font-semibold text-slate-700">Espacio / Sala</div>
+            <div className="grid grid-cols-[220px_repeat(24,minmax(46px,1fr))] jp-thead text-[11px] font-mono">
+              <div className="py-2.5 px-4 font-sans font-semibold">Espacio / Sala</div>
               {hours.map((h) => (
-                <div key={h} className="py-2.5 text-center border-l border-[var(--hairline-strong)]">
+                <div key={h} className="py-2.5 text-center border-l border-white/20">
                   {h}:00
                 </div>
               ))}
@@ -209,7 +208,7 @@ export const StaffDashboard: React.FC = () => {
 
             {/* Space Rows */}
             <div className="divide-y divide-[var(--hairline-strong)]">
-              {spaces.map((space) => {
+              {spaces.map((space, indice) => {
                 const spaceBookings = dateBookings.filter((b) => b.spaceId === space.id);
                 const isMaintenance = space.status === 'maintenance';
 
@@ -219,7 +218,7 @@ export const StaffDashboard: React.FC = () => {
                     className="grid grid-cols-[220px_repeat(24,minmax(46px,1fr))] relative items-center hover:bg-slate-50/40 transition-colors"
                   >
                     {/* Space Info Cell */}
-                    <div className="p-3 px-4 flex items-center justify-between border-r border-[var(--hairline-strong)] bg-white z-10">
+                    <div className={`jp-space c${indice % 4} p-3 px-4 flex items-center justify-between bg-white z-10`}>
                       <div>
                         <div className="flex items-center gap-1.5">
                           <p className="text-xs font-bold text-[var(--ink)]">{space.name}</p>
@@ -244,7 +243,7 @@ export const StaffDashboard: React.FC = () => {
 
                       {/* If in maintenance */}
                       {isMaintenance ? (
-                        <div className="absolute inset-0 bg-amber-100/50 flex items-center justify-center text-xs font-semibold text-amber-800">
+                        <div className="jp-blocked absolute inset-0 flex items-center justify-center text-xs font-bold">
                           Bloqueado por Mantenimiento Operativo
                         </div>
                       ) : (
@@ -269,16 +268,16 @@ export const StaffDashboard: React.FC = () => {
                                 left: `${leftPercent}%`,
                                 width: `${widthPercent}%`,
                               }}
-                              className="absolute top-1.5 bottom-1.5 bg-[var(--ink)] hover:bg-[var(--accent-strong)] text-white rounded-md p-1.5 shadow-sm text-xs cursor-pointer transition-all duration-150 flex flex-col justify-between overflow-hidden z-20 group"
+                              className={`jp-booking absolute top-1.5 bottom-1.5 text-white rounded-lg p-1.5 text-xs cursor-pointer flex flex-col justify-between overflow-hidden z-20`}
                               title={`${b.userName} (${sDate.toLocaleTimeString('es-MX', OPC_HORA)} - ${eDate.toLocaleTimeString('es-MX', OPC_HORA)})`}
                             >
                               <div className="flex items-center justify-between gap-1">
                                 <span className="font-bold text-[11px] truncate">{b.userName}</span>
-                                <span className="text-[11px] font-mono bg-white/20 px-1 rounded shrink-0">
+                                <span className="text-[11px] font-mono jp-hours-chip px-1 rounded shrink-0">
                                   {b.durationHours}h
                                 </span>
                               </div>
-                              <div className="text-[11px] font-mono text-slate-300 truncate">
+                              <div className="text-[11px] font-mono truncate">
                                 {sDate.toLocaleTimeString('es-MX', OPC_HORA)} -{' '}
                                 {eDate.toLocaleTimeString('es-MX', OPC_HORA)}
                               </div>
@@ -295,95 +294,43 @@ export const StaffDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Booking Details Inspector Drawer / Modal */}
+      {cancelada && (
+        <Resultado tipo="ok" titulo="Reserva cancelada" texto={`La reserva ${cancelada} se canceló.`} onCerrar={() => setCancelada(null)} />
+      )}
+
       {selectedBookingDetails && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="relative w-full max-w-md bg-white rounded-xl shadow-2xl border border-[var(--hairline-strong)] p-6 space-y-4">
-            <div className="flex items-center justify-between border-b pb-3">
-              <div>
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  Detalle de la reserva
-                </span>
-                <h4 className="font-bold text-base text-[var(--ink)]">
-                  Reserva {selectedBookingDetails.code}
-                </h4>
-              </div>
-              <button
-                onClick={() => setSelectedBookingDetails(null)}
-                className="text-slate-400 hover:text-slate-700"
-              >
-                ✕
-              </button>
+        <Dialogo titulo="Detalle de la reserva" onCerrar={() => setSelectedBookingDetails(null)}>
+          <h3>Reserva {selectedBookingDetails.code}</h3>
+          <dl className="jp-dialog-data">
+            <div><dt>Miembro</dt><dd>{selectedBookingDetails.userName}</dd></div>
+            <div><dt>Correo</dt><dd>{selectedBookingDetails.userEmail}</dd></div>
+            <div><dt>Espacio</dt><dd>{selectedBookingDetails.spaceName}</dd></div>
+            <div>
+              <dt>Horario</dt>
+              <dd>
+                {new Date(selectedBookingDetails.startDateTime).toLocaleTimeString('es-MX', OPC_HORA)} -{' '}
+                {new Date(selectedBookingDetails.endDateTime).toLocaleTimeString('es-MX', OPC_HORA)} ({selectedBookingDetails.durationHours} h)
+              </dd>
             </div>
-
-            <div className="space-y-2 text-xs text-slate-700">
-              <div className="flex justify-between py-1 border-b border-slate-100">
-                <span className="text-slate-500">Miembro:</span>
-                <span className="font-bold text-slate-900">{selectedBookingDetails.userName}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-slate-100">
-                <span className="text-slate-500">Email:</span>
-                <span className="font-mono">{selectedBookingDetails.userEmail}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-slate-100">
-                <span className="text-slate-500">Espacio:</span>
-                <span className="font-semibold">{selectedBookingDetails.spaceName}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-slate-100">
-                <span className="text-slate-500">Horario:</span>
-                <span className="font-mono text-[var(--accent-strong)]">
-                  {new Date(selectedBookingDetails.startDateTime).toLocaleTimeString('es-MX', OPC_HORA)} -{' '}
-                  {new Date(selectedBookingDetails.endDateTime).toLocaleTimeString('es-MX', OPC_HORA)}{' '}
-                  ({selectedBookingDetails.durationHours} hrs)
-                </span>
-              </div>
-              <div className="py-1 border-b border-slate-100">
-                <span className="text-slate-500 block mb-1">Extras Añadidos:</span>
-                {selectedBookingDetails.extras.length > 0 ? (
-                  <ul className="space-y-0.5 pl-2">
-                    {selectedBookingDetails.extras.map((ex, i) => (
-                      <li key={i} className="text-slate-800">
-                        • {ex.name} (${ex.calculatedCost})
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <span className="text-slate-400 italic">Ningún extra</span>
-                )}
-              </div>
-              <div className="flex justify-between py-1 font-bold text-sm text-[var(--ink)]">
-                <span>Total Registrado:</span>
-                <span className="font-mono text-[var(--accent-strong)]">
-                  ${selectedBookingDetails.totalCalculado.toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
-                </span>
-              </div>
+            <div>
+              <dt>Extras</dt>
+              <dd>{selectedBookingDetails.extras.map((extra) => extra.name).join(', ') || 'Ninguno'}</dd>
             </div>
-
-            {errorCancelar && (
-              <p role="alert" className="p-2 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs">
-                {errorCancelar}
-              </p>
-            )}
-
-            <div className="pt-2 flex justify-between gap-2">
-              <button
-                type="button"
-                onClick={cancelarSeleccionada}
-                disabled={cancelando}
-                className="px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-              >
-                Cancelar Reserva
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedBookingDetails(null)}
-                className="px-4 py-1.5 bg-[var(--ink)] text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                Cerrar
-              </button>
+            <div>
+              <dt>Total registrado</dt>
+              <dd>${selectedBookingDetails.totalCalculado.toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</dd>
             </div>
+          </dl>
+          {errorCancelar && <p role="alert">{errorCancelar}</p>}
+          <div className="jp-dialog-actions">
+            <button type="button" className="jp-btn jp-btn-line" onClick={cancelarSeleccionada} disabled={cancelando}>
+              Cancelar reserva
+            </button>
+            <button type="button" className="jp-btn jp-btn-ink" onClick={() => setSelectedBookingDetails(null)}>
+              Cerrar
+            </button>
           </div>
-        </div>
+        </Dialogo>
       )}
     </div>
   );

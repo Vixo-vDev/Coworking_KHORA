@@ -32,6 +32,10 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({ onListo, onVolver })
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
+  React.useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [etapa]);
+
   const registrar = async (evento: React.FormEvent) => {
     evento.preventDefault();
     const invalida = validarContrasena(password);
