@@ -301,7 +301,10 @@
 .jp-book-chip:hover { border-color: var(--accent); }
 .jp-book-chip:active { scale: 0.96; }
 .jp-book-chip b { color: var(--accent-strong); font-size: 0.8rem; }
-.jp-book-chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.jp-book-chip:has(input:checked) { border-color: var(--accent-strong); background: var(--accent-strong); color: var(--accent-ink); }
+.jp-book-chip:has(input:checked) b { color: inherit; }
+.jp-book-chip:has(input:checked) input { accent-color: var(--accent-strong); }
+.jp-book-chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .jp-book-note { color: var(--ink-3); font-size: 0.85rem; }
 .jp-book-detail summary { color: var(--accent-strong); font-size: 0.88rem; font-weight: 500; cursor: pointer; }
 .jp-book-detail dl { margin: 10px 0 0; font-size: 0.86rem; }
