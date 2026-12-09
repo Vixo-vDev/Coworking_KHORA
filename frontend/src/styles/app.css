@@ -297,13 +297,13 @@
 .jp-book-status b { margin-left: auto; white-space: nowrap; }
 .jp-book-status.is-busy { background: var(--accent-glow); color: var(--accent-strong); }
 .jp-book-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.jp-book-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px; border: 1px solid var(--hairline-strong); border-radius: 999px; font-size: 0.85rem; cursor: pointer; transition: background 0.3s, border-color 0.3s, scale 0.3s var(--ease-out); }
+.jp-book-chip { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px; border: 1px solid var(--hairline-strong); border-radius: 999px; font-size: 0.85rem; cursor: pointer; transition: background 0.3s, border-color 0.3s, scale 0.3s var(--ease-out); }
 .jp-book-chip:hover { border-color: var(--accent); }
 .jp-book-chip:active { scale: 0.96; }
 .jp-book-chip b { color: var(--accent-strong); font-size: 0.8rem; }
 .jp-book-chip:has(input:checked) { border-color: var(--accent-strong); background: var(--accent-strong); color: var(--accent-ink); }
 .jp-book-chip:has(input:checked) b { color: inherit; }
-.jp-book-chip:has(input:checked) input { accent-color: var(--accent-strong); }
+.jp-book-chip input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .jp-book-chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .jp-book-note { color: var(--ink-3); font-size: 0.85rem; }
 .jp-book-detail summary { color: var(--accent-strong); font-size: 0.88rem; font-weight: 500; cursor: pointer; }
@@ -430,6 +430,8 @@ html:has(.jp-app .fixed.inset-0), html:has(dialog[open]) { overflow: hidden; scr
 .jp-dot { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border: 1px solid var(--k-line); border-radius: 50%; background: var(--k-subtle); color: var(--k-ink); font-family: var(--font-display); font-size: 1.05rem; }
 .jp-badge { display: inline-block; margin-right: 12px; padding: 5px 14px; border-radius: 999px; background: var(--k-accent); color: var(--k-on-accent); font-weight: 700; }
 .jp-badge.is-none { background: var(--k-subtle); color: var(--k-ink); }
+.jp-badge-btn { margin-right: 0; border: 1px solid var(--k-accent); background: transparent; color: var(--k-ink); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.jp-badge-btn:hover { background: var(--k-accent); color: var(--k-on-accent); }
 .jp-space { border-left: 6px solid var(--tone); }
 .jp-space.c0 { --tone: var(--k-accent); }
 .jp-space.c1 { --tone: var(--k-mustard); }

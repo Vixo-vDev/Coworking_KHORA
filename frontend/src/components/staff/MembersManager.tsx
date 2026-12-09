@@ -150,7 +150,7 @@ export const MembersManager: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => abrir(usuario)}
-                        className="jp-btn jp-btn-accent whitespace-nowrap"
+                        className="jp-badge jp-badge-btn"
                       >
                         Cambiar plan
                       </button>
